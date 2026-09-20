@@ -1,291 +1,234 @@
 # DonFahd Multi-Cloud IoT Security Lab
 
-A local laboratory for demonstrating IoT security, MQTT authorization, device identity,
-cloud adapters, and security monitoring. Compare an intentionally vulnerable broker
-with an mTLS broker using per-device X.509 identities and topic ACLs. A Python simulator
-and a virtual pump make the complete core demonstration possible without hardware.
+## Start here — what have we built?
 
-**LAB ONLY:** the anonymous MQTT broker is intentionally vulnerable. All published ports
-bind to `127.0.0.1`. Never expose the vulnerable broker to the Internet. Run controlled
-security exercises only against your isolated lab. No cloud account or paid API is needed.
+We built a small IoT system on your computer so you can **watch devices send data,
+try an unauthorized action, and then see security controls block it**.
 
-The initial sensor workload uses temperature, humidity, water and moisture values. This
-is an IoT cybersecurity platform; the workload can later be replaced by industrial,
-energy, building or asset-tracking telemetry.
+An IoT device could be a sensor, smart meter or connected machine. Our Python simulator
+pretends to be that device. It sends made-up but changing readings and has a virtual
+pump. The plant/water readings are just an example; this is an IoT security lab, not a
+farming application. You need no physical sensors, ESP32 or paid cloud account to start.
 
-## Skills demonstrated
+**Already logged into Grafana?** Open PowerShell and run this:
 
-IoT Security · MQTT · TLS · PKI/X.509 · Cloud Security · AWS-compatible APIs · Azure
-Storage · GCP Pub/Sub · Docker · OpenTofu · Python · Network segmentation · Security
-monitoring · DevSecOps · Controlled penetration testing · Infrastructure as Code.
-
-## Architecture
-
-```mermaid
-flowchart TB
-  D[Python simulator / optional ESP32]
-  D -->|plaintext MQTT 1883| V[LAB ONLY anonymous Mosquitto]
-  D -->|mTLS 8883| S[Certificate-authenticated Mosquitto + ACL]
-  V --> GV[Python gateway: vulnerable source]
-  S --> GS[Python gateway: secure source]
-  GV & GS --> L[(Persistent SQLite evidence)]
-  GV & GS -->|optional mirror| I[(InfluxDB 2)]
-  I --> G[Provisioned Grafana dashboard]
-  GV & GS -->|selected adapter| A[LocalEmu: S3 + DynamoDB]
-  GV & GS -->|selected adapter| Z[Azurite: Blob / Queue / Table]
-  GV & GS -->|selected adapter| P[Official Pub/Sub emulator]
-  S --> N[Optional Node-RED threshold flow]
-  N -->|security/alerts| S
+```powershell
+cd 'H:\my code\donfahd-multicloud-iot-security-lab'
+python lab.py simulator --mode secure --device device01
 ```
 
-Every component has an explicit Compose profile. `core` starts only two brokers and
-two instances of the same gateway code. SQLite preserves evidence with no separate
-database server. Monitoring and each cloud emulator are optional.
+Leave the terminal running. In Grafana, choose **All** devices, **All** ingestion sources
+and **Last 30 minutes**. Readings should start updating. If the services are stopped,
+do Step 1 below first.
 
-```mermaid
-flowchart LR
-  subgraph HOST[Trusted local workstation]
-    T[Local test tools / simulator]
-    subgraph VULN[Untrusted device network]
-      V[Anonymous broker]
-    end
-    subgraph SECURE[Authenticated device network]
-      S[mTLS broker + device ACLs]
-      N[Node-RED: restricted identity]
-    end
-    subgraph BACKEND[Private backend network]
-      GW[Gateway validation boundary]
-    end
-    subgraph CLOUD[Cloud lab network]
-      E[Local emulators]
-    end
-    subgraph MONITOR[Monitoring network]
-      I[InfluxDB]
-      G[Grafana: read token]
-    end
-    T -->|loopback ports only| V & S
-    V & S --> GW
-    GW --> E & I
-    G --> I
-    N --> S
-  end
+## How the system works
+
+```text
+Simulated device → MQTT broker → Python gateway → InfluxDB → Grafana
+                                     ↓
+                               SQLite evidence
+                                     +
+                         Optional local cloud copy
 ```
 
-Network membership limits direct communication, but the gateways deliberately cross
-trust boundaries. Docker is not a VM-grade hostile-code sandbox. The backend network
-is `internal`; other segmented bridge networks support loopback port publication and
-permit outbound traffic. See [architecture](docs/architecture.md) and
-[security model](docs/security-model.md).
+The device sends a reading. The broker passes it to the gateway. The gateway checks
+the message and stores it. Grafana displays the stored readings; it does not create
+them. Even with a cloud backend selected, Grafana continues to read InfluxDB.
 
-## Threat model
-
-| Threat | Demonstration/control | Limit |
+| Tool | What it does here | Why we chose it |
 |---|---|---|
-| Unauthorized subscriber | Anonymous wildcard disclosure vs ACL-filtered mTLS client | MQTT SUBACK alone does not prove data access |
-| Unauthorized publisher | Virtual pump command accepted vs denied PUBACK + no delivery | Virtual actuator only |
-| Compromised device | device01 cannot access device02 topics | Stolen device01 key still permits device01 rights |
-| Credential theft | Individual private keys, ignored files, narrow mounts, generated passwords | Local host administrators remain trusted |
-| Insecure transport | Plain MQTT compared with verified TLS 1.2+ | TLS does not encrypt stored SQLite data |
-| Excessive authorization | Explicit per-device ACLs, scoped InfluxDB tokens | Gateway is intentionally a privileged controller |
-| Cloud misconfiguration | Local endpoint guards; IaC allows only emulators | Emulators do not validate production IAM/network controls |
+| Docker + Compose | Runs services in containers and starts the groups you select. | Repeatable setup without installing every server on Windows. |
+| Python simulator | Pretends to be a sensor and virtual pump. | Learn and test without buying hardware. |
+| Mosquitto | Receives MQTT messages and passes them to subscribers. | Small broker with TLS and topic permissions. |
+| Python gateway | Validates messages, adds receipt time, stores readings and records events. | One pipeline can use different cloud adapters. |
+| SQLite | Keeps local telemetry and security-event evidence. | No separate database server needed for the basic demo. |
+| InfluxDB | Stores time-stamped readings for charts. | Suits values that change over time; we use v2 for Flux queries. |
+| Grafana | Displays sensor values, trends and recorded events. | A ready-made dashboard makes results visible. |
 
-## Vulnerable versus hardened
+### A few useful words
 
-| Operation | Vulnerable broker | Hardened broker |
-|---|---|---|
-| Anonymous connection | Allowed | Rejected (client certificate required) |
-| Unauthorized wildcard telemetry delivery | Allowed | Blocked by message ACL |
-| Unauthorized command publishing | Allowed | Denied |
-| Cross-device topic access | Allowed | Blocked |
-| Transport | Plaintext | Verified TLS, unique client identity |
+- **Telemetry:** readings sent by a device, such as temperature.
+- **MQTT:** the messaging protocol used to send those readings.
+- **Topic:** a message address, such as `devices/device01/telemetry`.
+- **Publish / subscribe:** send a message / ask to receive matching messages.
+- **TLS:** encrypts traffic and lets a client verify the server.
+- **mTLS:** both sides present certificates; the broker verifies the device too.
+- **Certificate:** a signed identity document. Its private key must remain secret.
+- **ACL:** the permission list that decides which topics an identity may use.
+- **Adapter:** code that sends the same validated data to a different backend.
 
-These are expected controls. Fresh measured results are generated by `security-test`
-and `attack-demo`, including positive controls so an unavailable broker cannot be
-mistaken for successful protection. [Verification record](docs/verification.md).
+## Step 1 — Start the lab
 
-## Installation and quick start
+Open Docker Desktop and wait until its engine is running. In PowerShell:
 
-Install Git, Python 3.13+ and Docker Engine/Desktop with Linux containers and Compose.
-GNU Make is optional. Windows PowerShell works with the Python task runner. Initial
-downloads require Internet; normal core operation requires no remote API.
-
-```bash
-git clone <your-repository-url>
-cd donfahd-multicloud-iot-security-lab
-python lab.py setup
-python lab.py core
-python lab.py simulator --device device01
+```powershell
+cd 'H:\my code\donfahd-multicloud-iot-security-lab'
+python lab.py monitoring
+python lab.py status
 ```
 
-Setup creates `.venv`, installs pinned direct dependencies, generates `.env` secrets
-and the local PKI, and validates Compose. Re-running setup preserves existing secrets
-and certificates. Keep that simulator terminal open. In another terminal:
+`monitoring` starts the brokers, gateways, InfluxDB and Grafana. Status should show
+them as **healthy**. Setup is already complete on this computer. On a fresh clone,
+install Python 3.13+ and Docker, then run `python lab.py setup` once first. Setup
+generates local passwords and certificates; no real cloud credentials are needed.
+You do not need to activate a Python environment when using `python lab.py`.
 
-```bash
+Open [Grafana](http://127.0.0.1:3001/d/donfahd-iot-security). Username: `admin`.
+The password is `GRAFANA_ADMIN_PASSWORD` in the local `.env`. Since you are already
+logged in, keep your existing browser tab open.
+
+## Step 2 — Send normal readings
+
+```powershell
+python lab.py simulator --mode secure --device device01
+```
+
+Each JSON line in PowerShell is a reading. `temperature_c` means degrees Celsius;
+`humidity_pct` means humidity percentage; `pump_state` is the virtual pump's on/off state.
+
+In Grafana, choose **device01** and **secure**, or leave both filters at **All**.
+Use **Last 30 minutes** and the five-second refresh. Watch the sensor values and graphs.
+
+| Panel | How to read it |
+|---|---|
+| Temperature, humidity, moisture, water temperature | Latest stored values. The graphs show their history. |
+| Accepted MQTT telemetry | Validated readings stored by the gateway, not every broker packet. |
+| Security events / detected anomalies | Events recorded by our rules, not every possible attack. |
+| Receipt age | How long ago data arrived. It suggests activity; it is not proof of a live hardware connection. |
+| Virtual pump state | A software boolean. No physical pump is controlled. |
+
+Press **Ctrl+C** to stop the simulator. Docker services keep running. Charts retain
+old readings within the time range; stopping a device does not erase its history.
+If you see **No data**, send new readings and check the device/source/time filters.
+
+## Step 3 — Make an unusual reading appear
+
+Stop the previous simulator, then run:
+
+```powershell
+python lab.py simulator --mode secure --device device01 --attack spike --count 15
+```
+
+This sends 15 samples and exits. Every fifth sample has an artificial temperature
+spike. Watch the temperature graph and anomaly count. Here, `attack` means simulated
+sensor behavior; it does not attack another computer. A strange reading is not proof
+of a cyberattack.
+
+You can also try `--attack stuck` for a fixed temperature or `--attack drift` for a
+gradually increasing temperature. Our simple threshold rules do not yet have a
+special detector for every stuck or drifting sensor.
+
+## Step 4 — See why security matters
+
+We built two brokers deliberately:
+
+| | Vulnerable | Hardened |
+|---|---|---|
+| Port | 1883 | 8883 |
+| Traffic | Plaintext | Encrypted TLS |
+| Identity | Anonymous access allowed | Trusted client certificate required |
+| Topic permissions | Broad access | Restricted per device |
+
+For example, device01 may send its telemetry and receive its commands. It must not
+read device02's private topics or send device02 commands.
+
+Stop any simulator first, keep the lab running, and run:
+
+```powershell
 python lab.py attack-demo
 python lab.py security-test
-python lab.py simulator --mode secure --device device02 --attack spike --count 20
 ```
 
-`attack-demo` runs its own short-lived virtual device and demonstrates both brokers;
-it prints the virtual pump state change and verifies the hardened denial with an
-authorized command positive control. It does not control real hardware. For an
-interactive anonymous publish against the long-running simulator, see
-[the attack lab](docs/attack-lab.md).
+The demo creates its own temporary simulated clients. On the vulnerable broker,
+an anonymous client reads telemetry and sends an unauthorized command: you will see
+`PUMP STATE CHANGED TO ON`. On the hardened broker, the restricted client cannot
+read the telemetry and its command is blocked. An authorized command still succeeds.
 
-## Commands
+The tests print PASS/FAIL evidence and save reports in `security/test-results/`.
+**TLS protects the connection; ACLs restrict topic access. Both matter.** Broker
+denials appear in reports/logs; not every denied attempt is counted in Grafana.
 
-`make <task>` and `python lab.py <task>` are equivalent. Use `make simulator ARGS="--mode secure"`
-to forward options. Python commands work without Make on Windows.
+**LAB ONLY:** keep the vulnerable broker on loopback. Never expose it to the public
+Internet or run these exercises against other people's systems. The pump is virtual.
 
-| Task | Effect |
+## Step 5 — Try a local cloud backend
+
+These tools run on your computer, not in paid cloud accounts. Try one at a time.
+
+| Tool | What it demonstrates |
 |---|---|
-| `setup` | Install dependencies, generate local secrets/PKI, validate Compose |
-| `core` | Start both broker/gateway pairs |
-| `vulnerable` / `secure` | Start only that broker/gateway pair |
-| `simulator` | Publish changing values; `--mode`, `--device`, `--attack`, `--count` |
-| `attack-demo` | Self-contained vulnerable/hardened virtual actuator comparison (core must run) |
-| `security-test` | Live local MQTT/TLS/authorization tests; JSON and Markdown evidence |
-| `test` | Python lint and unit tests |
-| `integration-test` | Simulator → MQTT → gateway → persistent SQLite assertions (core must run) |
-| `monitoring` | Start InfluxDB/Grafana, issue scoped tokens, enable gateway time-series writes |
-| `nodered` | Start optional authenticated threshold flow with secure core |
-| `aws` / `azure` / `gcp` | Start that emulator, select its adapter, start core |
-| `local` | Return gateways to local storage; optional containers remain until stopped |
-| `cloud-test` | Round-trip test against selected local cloud adapter |
-| `status` | Show service health |
-| `stop` | Stop this Compose project; preserve volumes and keys |
-| `reset --yes` / `clean --yes` | Remove this lab's containers/volumes; keep `.env` and PKI |
+| LocalEmu | AWS-compatible S3 object storage and DynamoDB records. |
+| Azurite | Azure Blob, Queue and Table Storage. It does **not** emulate Azure IoT Hub. |
+| Google Pub/Sub emulator | Messaging topics for telemetry, security events and alerts. |
 
-Profiles can also be used directly: `docker compose --profile aws up -d` starts
-LocalEmu only. The task runner additionally selects the corresponding gateway backend.
-It never provisions paid cloud resources. Backend selection persists in ignored `.env`.
-After a stop, core/secure/vulnerable tasks restore the cloud and monitoring profiles
-previously enabled in `.env`. Set `CLOUD_BACKEND=local` and `INFLUX_ENABLED=false` there
-to return to the minimal core on the next start.
+We chose emulators so you can learn cloud SDKs without a recurring cloud bill.
+Start with AWS:
 
-## Monitoring and credentials
-
-```bash
-python lab.py monitoring
-python lab.py simulator --mode secure --device device01 --attack spike
-```
-
-Open [Grafana](http://127.0.0.1:3001), sign in as `admin` using
-`GRAFANA_ADMIN_PASSWORD` from `.env`, and open **DonFahd IoT Security Lab**.
-The provisioned dashboard shows sensors, trends, accepted message counts, normalized
-security events, threshold anomalies, and inferred connectivity from receipt age.
-It does not claim to count every packet at the broker. Start a simulator to populate it.
-
-InfluxDB UI: [127.0.0.1:8086](http://127.0.0.1:8086). Optional Node-RED:
-[127.0.0.1:1880](http://127.0.0.1:1880), user `admin`, password `NODERED_ADMIN_PASSWORD`.
-All generated credentials remain local. The gateway receives a bucket writer token,
-Grafana a bucket reader token, and neither receives the InfluxDB bootstrap administrator
-token. Only certificate public material/keys required by a service are mounted there.
-
-## AWS environment — LOCAL EMULATION
-
-```bash
+```powershell
 python lab.py aws
-python lab.py simulator --mode secure --count 5
+python lab.py simulator --mode secure --device device01 --count 5
 python lab.py cloud-test
 ```
 
-LocalEmu `1.2.0` receives the selected gateway's records in S3 and DynamoDB using boto3.
-The endpoint is configured centrally. No Docker socket is mounted and no Lambda code
-is executed by the default profile. See [multi-cloud support and limitations](docs/multicloud.md)
-for IAM, Lambda, CloudWatch, SNS/SQS, KMS/Secrets Manager and IoT API status.
-The emulator API is [127.0.0.1:4566](http://127.0.0.1:4566).
-Its local dashboard is [LocalEmu dashboard](http://127.0.0.1:4566/_localemu/dashboard).
+The first command starts LocalEmu and selects the AWS adapter. The second sends new
+readings through the gateway. The third runs independent write/read checks and should
+report PASS. You can inspect [LocalEmu's dashboard](http://127.0.0.1:4566/_localemu/dashboard).
 
-## Azure environment — LOCAL EMULATION
+Repeat those three commands with `azure` or `gcp` instead of `aws` to try the others.
+`cloud-test` checks the currently selected backend. SQLite evidence and enabled
+InfluxDB monitoring continue alongside it.
 
-```bash
-python lab.py azure
-python lab.py simulator --mode secure --count 5
-python lab.py cloud-test
+`python lab.py local` returns the gateway to local storage. It does not stop existing
+optional containers. `python lab.py stop` stops all lab services. Your backend and
+monitoring choices persist in `.env` and are restored next time you start.
+
+Emulators are useful for practice, but their success does not prove production IAM,
+cloud networking or managed IoT security. See [multi-cloud details](docs/multicloud.md).
+
+## What about the other tools?
+
+| Tool | Why it is here / how to use it |
+|---|---|
+| Node-RED | Optional visual automation: receives secure telemetry, checks thresholds and sends an alert. Run `python lab.py nodered`, then open http://127.0.0.1:1880. User `admin`; password `NODERED_ADMIN_PASSWORD` in `.env`. Skip it initially. |
+| OpenTofu | Infrastructure as Code: defines resources in files rather than creating them manually. The AWS example creates local S3/DynamoDB resources. Azure/GCP examples describe local contracts, not actual emulator provisioning. See [instructions](docs/multicloud.md#opentofu). |
+| ESP32 + PlatformIO | Optional real-device firmware and its build tool. This can replace the Python simulator later. The code compiled; physical hardware was not tested. See [ESP32 guide](esp32/README.md). |
+| pytest + Ruff | Automated behavior tests and Python code checks. Run `python lab.py test`. With core running, `python lab.py integration-test` checks the actual telemetry path. |
+| Gitleaks + pip-audit | Check for accidentally committed secrets and known dependency vulnerabilities. Helpful checks, not a guarantee of security. |
+| Git + GitHub Actions | Git saves code history. Actions runs the configured checks after a push to GitHub; it does not deploy paid cloud infrastructure. |
+
+## Files to know
+
+| File/folder | Contents |
+|---|---|
+| `lab.py` / `docker-compose.yml` | Commands, services, ports, networks and optional profiles. |
+| `simulator/` / `mqtt/` | Sensor behavior, broker settings and topic permissions. |
+| `gateway/` | Validation, storage and cloud adapters. |
+| `cloud/` / `infrastructure/` | Emulator examples/tests and OpenTofu files. |
+| `monitoring/` | Grafana dashboard, InfluxDB notes and Node-RED flow. |
+| `security/` / `tests/` | Controlled exercises and automated checks. |
+| `.env` | Generated local passwords/settings. **Never commit or share it.** |
+| `mqtt/certificates/` | Generated identities and private keys. **Never commit or share private keys.** |
+
+## Daily use: five commands to remember
+
+```powershell
+python lab.py monitoring                                # Start core + dashboard
+python lab.py simulator --mode secure --device device01  # Send readings; Ctrl+C stops it
+python lab.py attack-demo                               # Compare both security modes
+python lab.py status                                    # Check health
+python lab.py stop                                      # Stop services; preserve data
 ```
 
-Azurite provides Blob, Queue and Table Storage using a generated local account key.
-**Azurite is not Azure IoT Hub.** An eventual IoT Hub adapter can implement the same
-gateway interface; it requires a real account and independent validation.
+Use `stop` for normal shutdown. `reset --yes` and `clean --yes` delete the lab's stored
+Docker-volume data, so use them only when you intend to start with empty storage.
 
-## GCP environment — LOCAL EMULATION
+Start with Steps 1–4. Learn where a reading travels and why identity, encryption and
+permissions are separate controls. Then try one cloud backend. You do not need every
+optional tool at once.
 
-```bash
-python lab.py gcp
-python lab.py simulator --mode secure --attack spike --count 5
-python lab.py cloud-test
-```
+The initial build passed 70 tests plus live security and dashboard checks. Read the
+[verification record](docs/verification.md) for the exact scope and limitations.
+The next useful improvement is retry/replay when an optional backend is offline.
 
-The official Google Cloud Pub/Sub emulator uses `iot.telemetry`, `iot.security.events`
-and `iot.alerts`. Publisher/subscriber examples are under `cloud/gcp`.
-The emulator is an in-memory messaging lab, not production Pub/Sub security validation.
-Firestore is intentionally omitted from V1.
-
-## Infrastructure as Code
-
-`infrastructure/aws` demonstrates an S3 bucket and DynamoDB table with the AWS provider
-directed at LocalEmu. Endpoint validation rejects public AWS. Azure/GCP modules document
-local bootstrap contracts using `terraform_data` rather than claiming unsupported
-provider emulation. [Multi-cloud commands](docs/multicloud.md) explain OpenTofu usage.
-Real-cloud deployment requires a separately reviewed module/configuration; no deployment
-runs automatically in CI.
-
-## Security lab and ESP32 integration
-
-Use [security/README.md](security/README.md), [attack lab](docs/attack-lab.md) and
-[hardening](docs/hardening.md). Security scripts reject public targets; explicitly
-approved RFC1918 lab hosts require `--allow-private-lab`. Packet-capture exercises are
-manual. Never capture other people's traffic.
-
-The optional [PlatformIO ESP32 example](esp32/README.md) includes Wi-Fi reconnects,
-JSON payloads, NTP time synchronization, CA/server verification and device certificates.
-Copy `esp32/include/secrets.example.h` to ignored `secrets.h` and configure locally.
-DHT22/BME280, DS18B20 and capacitive moisture sensor adaptation is documented. Only the
-secure listener should be deliberately rebound to an approved private LAN interface
-for physical hardware; default loopback listeners cannot be reached from an ESP32.
-
-## Testing, scope and limitations
-
-CI runs lint, unit tests, Compose validation, Gitleaks, dependency audit and live core
-integration/security tests. No cloud credentials or deployment are required. See
-[verification](docs/verification.md) for what was actually run on the implementation host;
-the existence of a workflow is not evidence that GitHub executed it.
-
-- **LOCAL EMULATION is distinct from REAL CLOUD VALIDATION.** Production IAM, billing,
-  quotas, managed IoT, attestation and cloud networking remain unvalidated.
-- SQLite is authoritative local evidence. Optional mirrors are best effort: failures
-  emit `BACKEND_ERROR`; there is no automatic durable replay or exactly-once guarantee.
-- Threshold detection is intentionally simple. Stuck/drift generation is supported;
-  statistical stuck/drift detection is future work.
-- MQTT ACL denials remain in broker logs and security-test evidence; V1 does not parse
-  every broker log into a normalized event or act as a complete SIEM.
-- Certificate renewal/revocation distribution, OTA and secure boot are future work.
-- Device timestamps are untrusted; receipt timestamps support inferred connectivity.
-
-## Cost and resources
-
-No recurring cloud bill or paid product is required. Initial images and packages use
-disk space and bandwidth. Start only profiles needed for the exercise. An 8 GB RAM,
-4-thread laptop is the target for the base lab; Docker Desktop itself adds overhead.
-Measured process memory and host-specific qualifications are recorded in
-[verification](docs/verification.md). Optional cloud images can consume several GB.
-
-## Portfolio and baseline mapping
-
-[Portfolio guide](docs/portfolio-guide.md) contains a three-minute interview demonstration
-and CV wording. [NISTIR 8259A mapping](docs/nist-alignment.md) maps relevant project controls
-to device cybersecurity capabilities; it is not certification or a compliance claim.
-Upstream checks: [MQTT](docs/upstream-mqtt.md), [cloud](docs/upstream-cloud.md),
-[monitoring](docs/upstream-monitoring.md). [Troubleshooting](docs/troubleshooting.md).
-
-## Future roadmap
-
-The next engineering priority is a durable, replayable outbox for optional cloud and
-monitoring adapters. Later work may add Wazuh/SIEM integration, richer anomaly detection,
-an LLM security analyst, signed OTA firmware, secure boot, device attestation, Kubernetes,
-reviewed real AWS/Azure/GCP deployment, OpenStack/private cloud, and smart-energy,
-industrial-IoT, asset-tracking and smart-building workloads.
-
-MIT licensed. The intentionally vulnerable mode is for authorized local education only.
+Further reading: [technical reference](docs/technical-reference.md) ·
+[troubleshooting](docs/troubleshooting.md) · [interview demo](docs/portfolio-guide.md).
