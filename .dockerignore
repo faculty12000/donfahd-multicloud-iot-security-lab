@@ -1,0 +1,14 @@
+.git
+.venv
+.env
+.env.*
+mqtt/certificates
+**/__pycache__
+.pytest_cache
+.ruff_cache
+work
+data
+security/test-results
+esp32/.pio
+**/.terraform
+**/*.tfstate*

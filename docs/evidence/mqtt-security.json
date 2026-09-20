@@ -1,0 +1,73 @@
+{
+  "generated_at": "2026-09-20T15:33:57.012892+00:00",
+  "scope": "LOCAL LAB ONLY",
+  "results": [
+    {
+      "test": "Known local ports (optional services may be closed)",
+      "status": "INFO",
+      "evidence": {
+        "1883": true,
+        "8883": true,
+        "4566": true,
+        "3001": true,
+        "8085": true
+      }
+    },
+    {
+      "test": "Vulnerable anonymous access, wildcard disclosure and unauthorized publishing",
+      "status": "PASS",
+      "evidence": "Anonymous CONNECT accepted; # delivered telemetry; cross-device command delivered (harmless probe)."
+    },
+    {
+      "test": "Verified TLS with trusted device certificate",
+      "status": "PASS",
+      "evidence": {
+        "version": "TLSv1.3",
+        "cipher": "TLS_AES_256_GCM_SHA384",
+        "subject": [
+          [
+            [
+              "commonName",
+              "broker"
+            ]
+          ]
+        ],
+        "hostname_verified": true
+      }
+    },
+    {
+      "test": "Hardened broker blocks client without certificate",
+      "status": "PASS",
+      "evidence": "Valid client positive control succeeded; certificate-less client rejected: ConnectionError"
+    },
+    {
+      "test": "Client rejects untrusted broker certificate",
+      "status": "PASS",
+      "evidence": "System trust rejected local broker CA; valid local-CA client succeeds."
+    },
+    {
+      "test": "Hardened broker rejects client certificate from an untrusted CA",
+      "status": "PASS",
+      "evidence": "Broker rejected an identically named client identity signed by a different CA; trusted device control succeeded."
+    },
+    {
+      "test": "Least privilege and cross-device ACL enforcement",
+      "status": "PASS",
+      "evidence": {
+        "own_device_command": "delivered",
+        "gateway_telemetry": "delivered",
+        "cross_device_read": "no delivery",
+        "tester_wildcard": "no telemetry delivery",
+        "device01_cross_publish_puback": 135,
+        "tester_publish_puback": 135,
+        "unauthorized_command": "no delivery",
+        "absence_window_seconds": 1
+      }
+    },
+    {
+      "test": "Packet visibility",
+      "status": "MANUAL",
+      "evidence": "Wireshark capture required; see security/tls/README.md. No capture was fabricated."
+    }
+  ]
+}

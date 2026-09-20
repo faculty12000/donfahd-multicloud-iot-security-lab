@@ -1,0 +1,1 @@
+"""AWS-compatible local resources."""

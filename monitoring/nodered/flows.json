@@ -1,0 +1,167 @@
+[
+  {
+    "id": "lab-threshold",
+    "type": "tab",
+    "label": "Secure telemetry thresholds",
+    "disabled": false,
+    "info": "Optional mTLS observer; restricted nodered identity. Alerts are rate-limited to one per device every 30 seconds."
+  },
+  {
+    "id": "flow-note",
+    "type": "comment",
+    "z": "lab-threshold",
+    "name": "Secure MQTT → validate identity/types → threshold → security/alerts",
+    "info": "This flow is supplementary to the gateway. It subscribes with the dedicated nodered X.509 certificate. Editor access requires generated admin credentials.",
+    "x": 380,
+    "y": 60,
+    "wires": []
+  },
+  {
+    "id": "mqtt-in",
+    "type": "mqtt in",
+    "z": "lab-threshold",
+    "name": "Secure telemetry",
+    "topic": "devices/+/telemetry",
+    "qos": "1",
+    "datatype": "json",
+    "broker": "secure-broker",
+    "nl": false,
+    "rap": true,
+    "rh": 0,
+    "inputs": 0,
+    "x": 150,
+    "y": 160,
+    "wires": [
+      [
+        "threshold"
+      ]
+    ]
+  },
+  {
+    "id": "threshold",
+    "type": "function",
+    "z": "lab-threshold",
+    "name": "Validate + threshold (30s/device)",
+    "func": "const p = msg.payload;\nconst match = /^devices\\/(device[0-9]{2})\\/telemetry$/.exec(msg.topic);\nif (!match || !p || typeof p !== \"object\" || p.device_id !== match[1]) {\n    node.warn(\"Rejected telemetry identity/topic mismatch\");\n    return null;\n}\nconst fields = [\"temperature_c\", \"humidity_pct\", \"water_temperature_c\", \"moisture_pct\"];\nif (!fields.every(k => typeof p[k] === \"number\" && Number.isFinite(p[k]))) {\n    node.warn(\"Rejected invalid numeric sensor field\");\n    return null;\n}\nconst abnormal = p.temperature_c > 40 || p.temperature_c < 5 || p.humidity_pct > 95 || p.humidity_pct < 10 || p.moisture_pct < 15 || p.water_temperature_c > 35 || p.water_level === \"LOW\";\nif (!abnormal) { node.status({fill:\"green\",shape:\"dot\",text:p.device_id+\" normal\"}); return [msg, null]; }\nnode.status({fill:\"yellow\",shape:\"dot\",text:p.device_id+\" anomaly\"});\nconst now = Date.now();\nconst key = \"lastAlert_\" + p.device_id;\nif (now - (context.get(key) || 0) < 30000) return null;\ncontext.set(key, now);\nreturn [null, {topic:\"security/alerts\", payload:JSON.stringify({timestamp:new Date(now).toISOString(),event_type:\"ANOMALY_DETECTED\",severity:\"MEDIUM\",device_id:p.device_id,source:\"secure\",description:\"Node-RED threshold rule triggered; investigate sensor readings (not proof of compromise)\"})}];",
+    "outputs": 2,
+    "timeout": 0,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 440,
+    "y": 160,
+    "wires": [
+      [
+        "normal"
+      ],
+      [
+        "alert-out"
+      ]
+    ]
+  },
+  {
+    "id": "normal",
+    "type": "debug",
+    "z": "lab-threshold",
+    "name": "Normal telemetry (debug off)",
+    "active": false,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "payload",
+    "targetType": "msg",
+    "x": 780,
+    "y": 120,
+    "wires": []
+  },
+  {
+    "id": "alert-out",
+    "type": "mqtt out",
+    "z": "lab-threshold",
+    "name": "Publish normalized alert",
+    "topic": "security/alerts",
+    "qos": "1",
+    "retain": "false",
+    "respTopic": "",
+    "contentType": "application/json",
+    "userProps": "",
+    "correl": "",
+    "expiry": "",
+    "broker": "secure-broker",
+    "x": 760,
+    "y": 200,
+    "wires": []
+  },
+  {
+    "id": "flow-errors",
+    "type": "catch",
+    "z": "lab-threshold",
+    "name": "Catch parse/runtime errors",
+    "scope": null,
+    "uncaught": false,
+    "x": 190,
+    "y": 300,
+    "wires": [
+      [
+        "errors"
+      ]
+    ]
+  },
+  {
+    "id": "errors",
+    "type": "debug",
+    "z": "lab-threshold",
+    "name": "Flow error",
+    "active": true,
+    "tosidebar": true,
+    "console": false,
+    "tostatus": false,
+    "complete": "error.message",
+    "targetType": "msg",
+    "x": 460,
+    "y": 300,
+    "wires": []
+  },
+  {
+    "id": "secure-broker",
+    "type": "mqtt-broker",
+    "name": "Hardened Mosquitto (nodered CN)",
+    "broker": "mosquitto-secure",
+    "port": "8883",
+    "clientid": "nodered-thresholds",
+    "autoConnect": true,
+    "usetls": true,
+    "protocolVersion": "4",
+    "keepalive": "60",
+    "cleansession": true,
+    "autoUnsubscribe": true,
+    "tls": "lab-tls",
+    "birthTopic": "",
+    "birthQos": "0",
+    "birthPayload": "",
+    "birthMsg": {},
+    "closeTopic": "",
+    "closeQos": "0",
+    "closePayload": "",
+    "closeMsg": {},
+    "willTopic": "",
+    "willQos": "0",
+    "willPayload": "",
+    "willMsg": {}
+  },
+  {
+    "id": "lab-tls",
+    "type": "tls-config",
+    "name": "Local CA + nodered client cert",
+    "cert": "/tmp/nodered-certs/nodered.crt",
+    "key": "/tmp/nodered-certs/nodered.key",
+    "ca": "/tmp/nodered-certs/ca.crt",
+    "certname": "",
+    "keyname": "",
+    "caname": "",
+    "servername": "mosquitto-secure",
+    "verifyservercert": true,
+    "alpnprotocol": ""
+  }
+]

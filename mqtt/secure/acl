@@ -1,0 +1,25 @@
+# Certificate Common Name is the authorization principal. Everything else denied.
+user device01
+topic write devices/device01/telemetry
+topic write devices/device01/status
+topic read devices/device01/commands
+
+user device02
+topic write devices/device02/telemetry
+topic write devices/device02/status
+topic read devices/device02/commands
+
+user gateway
+topic read devices/+/telemetry
+topic read devices/+/status
+topic write devices/+/commands
+topic readwrite security/#
+
+# The tester can authenticate, but cannot read/publish any device topics.
+user security-tester
+topic readwrite security/tester/#
+topic readwrite health/security-tester
+
+user nodered
+topic read devices/+/telemetry
+topic write security/alerts

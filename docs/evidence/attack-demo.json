@@ -1,0 +1,26 @@
+{
+  "generated_at": "2026-09-20T15:32:42.049425+00:00",
+  "scope": "LOCAL LAB ONLY",
+  "results": [
+    {
+      "test": "vulnerable virtual pump scenario",
+      "status": "PASS",
+      "evidence": {
+        "telemetry_disclosure": true,
+        "discovered_command_topic": "devices/device01/commands",
+        "unauthorized_puback": 0,
+        "virtual_pump": "ON"
+      }
+    },
+    {
+      "test": "hardened virtual pump scenario",
+      "status": "PASS",
+      "evidence": {
+        "telemetry_disclosure": false,
+        "unauthorized_puback": 135,
+        "unauthorized_command_received": false,
+        "authorized_positive_control": "ON"
+      }
+    }
+  ]
+}

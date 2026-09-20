@@ -1,0 +1,236 @@
+name: donfahd-iot
+
+x-gateway: &gateway
+  build:
+    context: .
+    dockerfile: gateway/Dockerfile
+  image: donfahd/iot-gateway:local
+  restart: unless-stopped
+  environment: &gateway-env
+    CLOUD_MODE: ${CLOUD_MODE:-local}
+    ALLOW_REAL_CLOUD: ${ALLOW_REAL_CLOUD:-false}
+    CLOUD_BACKEND: ${CLOUD_BACKEND:-local}
+    INFLUX_ENABLED: ${INFLUX_ENABLED:-false}
+    INFLUX_TOKEN: ${INFLUX_TOKEN}
+    INFLUX_ORG: ${INFLUX_ORG:-donfahd}
+    INFLUX_BUCKET: ${INFLUX_BUCKET:-iot}
+    AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://localemu:4566}
+    AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+    AWS_S3_BUCKET: ${AWS_S3_BUCKET:-donfahd-iot-telemetry}
+    AWS_DYNAMODB_TABLE: ${AWS_DYNAMODB_TABLE:-donfahd-iot-records}
+    AZURE_STORAGE_ACCOUNT: ${AZURE_STORAGE_ACCOUNT:-donfahdlab}
+    AZURE_STORAGE_KEY: ${AZURE_STORAGE_KEY}
+    AZURE_BLOB_ENDPOINT: ${AZURE_BLOB_ENDPOINT:-http://azurite:10000/donfahdlab}
+    AZURE_QUEUE_ENDPOINT: ${AZURE_QUEUE_ENDPOINT:-http://azurite:10001/donfahdlab}
+    AZURE_TABLE_ENDPOINT: ${AZURE_TABLE_ENDPOINT:-http://azurite:10002/donfahdlab}
+    PUBSUB_EMULATOR_HOST: ${PUBSUB_EMULATOR_HOST:-pubsub:8085}
+    GCP_PROJECT_ID: ${GCP_PROJECT_ID:-donfahd-iot-lab}
+  security_opt: [no-new-privileges:true]
+  networks: [iot_backend_net, monitoring_net, cloud_lab_net]
+  healthcheck:
+    test: [CMD, python, -c, "import pathlib,time; p=pathlib.Path('/tmp/gateway-health'); assert p.exists() and time.time()-p.stat().st_mtime<60"]
+    interval: 15s
+    timeout: 5s
+    retries: 5
+    start_period: 30s
+  logging:
+    driver: json-file
+    options: {max-size: 10m, max-file: '3'}
+
+services:
+  mosquitto-vulnerable:
+    image: eclipse-mosquitto:2.1.2-alpine
+    profiles: [core, vulnerable]
+    restart: unless-stopped
+    ports: [127.0.0.1:1883:1883]
+    volumes:
+      - ./mqtt/vulnerable/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+    networks: [iot_device_net, iot_backend_net]
+    healthcheck:
+      test: [CMD, mosquitto_pub, -h, localhost, -p, '1883', -t, lab/health, -m, ok, -q, '1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mosquitto-secure:
+    image: eclipse-mosquitto:2.1.2-alpine
+    profiles: [core, secure]
+    restart: unless-stopped
+    entrypoint: [/bin/sh, /lab/entrypoint.sh]
+    ports: [127.0.0.1:8883:8883]
+    volumes:
+      - ./mqtt/secure/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mqtt/secure/acl:/mosquitto/config/acl:ro
+      - ./mqtt/secure/entrypoint.sh:/lab/entrypoint.sh:ro
+      - ./mqtt/certificates/ca.crt:/run/secrets/ca.crt:ro
+      - ./mqtt/certificates/broker.crt:/run/secrets/broker.crt:ro
+      - ./mqtt/certificates/broker.key:/run/secrets/broker.key:ro
+      - ./mqtt/certificates/security-tester.crt:/run/secrets/security-tester.crt:ro
+      - ./mqtt/certificates/security-tester.key:/run/secrets/security-tester.key:ro
+    tmpfs: [/tmp]
+    networks: [iot_secure_net, iot_backend_net]
+    healthcheck:
+      test: [CMD, mosquitto_pub, -h, localhost, -p, '8883', --cafile, /tmp/mqtt-certs/ca.crt, --cert, /tmp/mqtt-certs/security-tester.crt, --key, /tmp/mqtt-certs/security-tester.key, -t, health/security-tester, -m, ok, -q, '1']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  gateway-vulnerable:
+    <<: *gateway
+    profiles: [core, vulnerable]
+    environment:
+      <<: *gateway-env
+      MQTT_MODE: vulnerable
+      MQTT_HOST: mosquitto-vulnerable
+      MQTT_PORT: '1883'
+      SQLITE_PATH: /data/lab.db
+    volumes: [gateway_vulnerable_data:/data]
+    depends_on:
+      mosquitto-vulnerable: {condition: service_healthy}
+
+  gateway-secure:
+    <<: *gateway
+    profiles: [core, secure]
+    environment:
+      <<: *gateway-env
+      MQTT_MODE: secure
+      MQTT_HOST: mosquitto-secure
+      MQTT_PORT: '8883'
+      SQLITE_PATH: /data/lab.db
+      CERT_DIR: /tmp/client-certs
+    volumes:
+      - gateway_secure_data:/data
+      - ./mqtt/certificates/ca.crt:/run/secrets/ca.crt:ro
+      - ./mqtt/certificates/gateway.crt:/run/secrets/gateway.crt:ro
+      - ./mqtt/certificates/gateway.key:/run/secrets/gateway.key:ro
+    depends_on:
+      mosquitto-secure: {condition: service_healthy}
+
+  localemu:
+    image: localemu/localemu:1.2.0
+    profiles: [aws]
+    ports: [127.0.0.1:4566:4566]
+    environment:
+      PERSISTENCE: '1'
+      DASHBOARD_API_OPEN: '1'
+    volumes: [localemu_data:/var/lib/localemu]
+    networks: [cloud_lab_net]
+    healthcheck:
+      test: [CMD, curl, -sf, http://localhost:4566/_localemu/health]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.37.0
+    profiles: [azure]
+    command: azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --tableHost 0.0.0.0 --location /data --disableProductStyleUrl --disableTelemetry
+    environment:
+      AZURITE_ACCOUNTS: ${AZURE_STORAGE_ACCOUNT:-donfahdlab}:${AZURE_STORAGE_KEY:?Run python lab.py setup}
+    ports: [127.0.0.1:10000:10000, 127.0.0.1:10001:10001, 127.0.0.1:10002:10002]
+    volumes: [azurite_data:/data]
+    networks: [cloud_lab_net]
+    healthcheck:
+      test: [CMD, node, -e, "const net=require('net');Promise.all([10000,10001,10002].map(port=>new Promise((resolve,reject)=>{const s=net.connect(port,'127.0.0.1',()=>{s.end();resolve()});s.on('error',reject);s.setTimeout(2000,()=>{s.destroy();reject()})}))).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  pubsub:
+    image: gcr.io/google.com/cloudsdktool/google-cloud-cli:573.0.0-emulators
+    profiles: [gcp]
+    command: gcloud beta emulators pubsub start --project=donfahd-iot-lab --host-port=0.0.0.0:8085 --quiet
+    ports: [127.0.0.1:8085:8085]
+    networks: [cloud_lab_net]
+    healthcheck:
+      test: [CMD, python3, -c, "import socket; socket.create_connection(('127.0.0.1',8085),3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  influxdb:
+    image: influxdb:2.9.1
+    profiles: [monitoring]
+    ports: [127.0.0.1:8086:8086]
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: ${INFLUX_USERNAME:-labadmin}
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_PASSWORD:?Run setup}
+      DOCKER_INFLUXDB_INIT_ORG: ${INFLUX_ORG:-donfahd}
+      DOCKER_INFLUXDB_INIT_BUCKET: ${INFLUX_BUCKET:-iot}
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_ADMIN_TOKEN:?Run setup}
+    volumes: [influxdb_data:/var/lib/influxdb2, influxdb_config:/etc/influxdb2]
+    networks: [monitoring_net]
+    healthcheck:
+      test: [CMD, influx, ping]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  grafana:
+    image: grafana/grafana:13.2.2
+    profiles: [monitoring]
+    ports: ["127.0.0.1:${GRAFANA_PORT:-3001}:3000"]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Run setup}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      INFLUXDB_GRAFANA_TOKEN: ${INFLUX_GRAFANA_TOKEN}
+      INFLUXDB_ORG: ${INFLUX_ORG:-donfahd}
+      INFLUXDB_BUCKET: ${INFLUX_BUCKET:-iot}
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks: [monitoring_net]
+    depends_on:
+      influxdb: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, wget, -q, --spider, http://localhost:3000/api/health]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  nodered:
+    build: ./monitoring/nodered
+    image: donfahd/nodered:local
+    profiles: [nodered]
+    ports: [127.0.0.1:1880:1880]
+    environment:
+      NODERED_ADMIN_PASSWORD: ${NODERED_ADMIN_PASSWORD:?Run setup}
+      NODERED_CREDENTIAL_SECRET: ${NODERED_CREDENTIAL_SECRET:?Run setup}
+    volumes:
+      - nodered_data:/data
+      - ./mqtt/certificates/ca.crt:/certs/ca.crt:ro
+      - ./mqtt/certificates/nodered.crt:/certs/nodered.crt:ro
+      - ./mqtt/certificates/nodered.key:/certs/nodered.key:ro
+    networks: [iot_secure_net]
+    depends_on:
+      mosquitto-secure: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, -e, "require('http').get('http://127.0.0.1:1880/',r=>process.exit(r.statusCode<500?0:1)).on('error',()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+networks:
+  iot_device_net: {driver: bridge}
+  iot_secure_net: {driver: bridge}
+  iot_backend_net: {internal: true}
+  monitoring_net: {driver: bridge}
+  cloud_lab_net: {driver: bridge}
+
+volumes:
+  gateway_vulnerable_data:
+  gateway_secure_data:
+  localemu_data:
+  azurite_data:
+  influxdb_data:
+  influxdb_config:
+  grafana_data:
+  nodered_data:

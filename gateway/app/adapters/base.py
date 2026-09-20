@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class Adapter(Protocol):
+    def write_telemetry(self, record: dict) -> None: ...
+    def write_event(self, event: dict) -> None: ...

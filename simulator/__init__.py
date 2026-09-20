@@ -1,0 +1,1 @@
+"""Harmless local IoT workload."""
