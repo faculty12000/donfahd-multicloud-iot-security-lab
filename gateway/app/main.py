@@ -1,6 +1,5 @@
 """One gateway pipeline, independently selectable transport and cloud backend."""
 import importlib
-import json
 import logging
 import queue
 import re
@@ -12,7 +11,7 @@ from .adapters.local import InfluxAdapter, LocalAdapter
 from .config import Config
 from .logging_config import configure_logging
 from .mqtt import create_client
-from .schemas import EVENT_TYPES, security_event, validate_telemetry
+from .schemas import EVENT_TYPES, decode_message, security_event, validate_telemetry
 
 LOG = logging.getLogger("iot-gateway")
 
@@ -47,7 +46,7 @@ class Pipeline:
             if topic == "security/alerts":
                 if len(payload) > 4096:
                     raise ValueError("Event too large")
-                event = json.loads(payload)
+                event = decode_message(payload)
                 required = {"timestamp", "event_type", "severity", "device_id", "source", "description"}
                 if not isinstance(event, dict) or set(event) != required:
                     raise ValueError("Invalid event fields")
@@ -55,7 +54,7 @@ class Pipeline:
                         or event["event_type"] not in EVENT_TYPES
                         or event["severity"] not in {"INFO", "LOW", "MEDIUM", "HIGH"}
                         or not re.fullmatch(r"device[0-9]{2}", event["device_id"])
-                        or len(event["description"]) > 500):
+                        or not event["description"].isprintable() or len(event["description"]) > 500):
                     raise ValueError("Invalid event values")
                 # Receipt time/source are authoritative, not the publisher's claims.
                 self.event(event["event_type"], event["description"], event["device_id"], event["severity"])
@@ -65,11 +64,11 @@ class Pipeline:
                     raise ValueError("Invalid status topic")
                 if len(payload) > 512:
                     raise ValueError("Status too large")
-                status = json.loads(payload)
+                status = decode_message(payload)
                 state = status.get("status") if isinstance(status, dict) else status
                 if isinstance(status, dict) and status.get("device_id", topic.split("/")[1]) != topic.split("/")[1]:
                     raise ValueError("Status identity mismatch")
-                if state not in {"online", "offline"}:
+                if not isinstance(state, str) or state not in {"online", "offline"}:
                     raise ValueError("Unknown status")
                 self.event("DEVICE_CONNECTED" if state == "online" else "DEVICE_DISCONNECTED",
                            f"Device reported {state}", topic.split("/")[1])

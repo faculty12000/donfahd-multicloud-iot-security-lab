@@ -12,3 +12,23 @@ security/test-results
 esp32/.pio
 **/.terraform
 **/*.tfstate*
+
+# Local credentials, state and exports
+*.bak
+*.dump
+*.jks
+*.p8
+*.der
+*.kdbx
+*.pcap*
+*.har
+*.tfstate.*
+esp32/include/secrets.h
+**/*.key
+**/*.pem
+**/*.p12
+**/*.pfx
+**/*.tfvars
+**/*.log
+**/*.db
+**/*.sqlite*

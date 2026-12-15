@@ -72,3 +72,28 @@ def test_config_safe_default(monkeypatch):
     monkeypatch.setenv("CLOUD_MODE", "real")
     with pytest.raises(ValueError):
         Config.from_env()
+
+
+@pytest.mark.parametrize("topic, payload", [
+    ("devices/device01/status", b'{"status":"offline","status":"online"}'),
+    ("devices/device01/status", b'{"status":"online","extra":NaN}'),
+    ("devices/device01/telemetry", b'{"device_id":"device02","device_id":"device01"}'),
+    ("security/alerts", json.dumps({"timestamp": "2026-09-19T12:00:00Z", "device_id": "device01",
+                                   "severity": "HIGH", "event_type": "ANOMALY_DETECTED",
+                                   "source": "secure", "description": "line\nforged entry"}).encode()),
+])
+def test_invalid_messages_leave_only_rejection_evidence(tmp_path, topic, payload):
+    local = LocalAdapter(str(tmp_path / "lab.db"))
+    try:
+        assert not Pipeline(local, source="secure").process(topic, payload)
+        rows = local.connection.execute("SELECT payload FROM security_events").fetchall()
+        assert [json.loads(row[0])["event_type"] for row in rows] == ["INVALID_PAYLOAD"]
+        assert "forged entry" not in rows[0][0]
+    finally:
+        local.close()
+
+
+def test_duplicate_reading_rejected_even_when_last_value_valid(telemetry):
+    payload = json.dumps(telemetry).replace("{", '{"humidity_pct": 1,', 1)
+    with pytest.raises(ValueError, match="Duplicate"):
+        validate_telemetry(payload.encode(), "devices/device01/telemetry", "secure")

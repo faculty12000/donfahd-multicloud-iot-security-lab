@@ -37,3 +37,14 @@ security/test-results/*
 !security/test-results/.gitkeep
 .DS_Store
 Thumbs.db
+
+# Local credentials, state and exports
+*.bak
+*.dump
+*.jks
+*.p8
+*.der
+*.kdbx
+*.pcap*
+*.har
+*.tfstate.*

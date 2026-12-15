@@ -1,8 +1,8 @@
 # Time-series storage
 
-The lab pins InfluxDB OSS **2.9.1**, using the v2 write API and Flux query API. The newest major line is InfluxDB 3; it does not execute Flux. Upgrading to 3 requires changing dashboard queries and provisioning, not just the image tag. See [upstream verification](../../docs/upstream-monitoring.md).
+The lab pins InfluxDB OSS **2.10.3**, using the v2 write API and Flux query API. The newest major line is InfluxDB 3; it does not execute Flux. Upgrading to 3 requires changing dashboard queries and provisioning, not just the image tag. See [upstream verification](../../docs/upstream-monitoring.md).
 
-Setup initializes the organization and bucket from `INFLUXDB_ORG` and `INFLUXDB_BUCKET`. Persistent data lives in the Compose `influxdb_data` volume. Do not delete this volume unless you intend to reset the lab. Use limited bucket-write and bucket-read tokens for gateway and Grafana respectively; the initialization token is administrative.
+Setup initializes the organization and bucket from `INFLUX_ORG` and `INFLUX_BUCKET`. Persistent data lives in the Compose `influxdb_data` volume. Do not delete this volume unless you intend to reset the lab. Use limited bucket-write and bucket-read tokens for gateway and Grafana respectively; the initialization token is administrative.
 
 | Measurement | Tags | Fields |
 | --- | --- | --- |

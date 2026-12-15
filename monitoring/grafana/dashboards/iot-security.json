@@ -1,6 +1,6 @@
 {
   "uid": "donfahd-iot-security",
-  "title": "DonFahd \u00c2\u00b7 IoT Security Lab",
+  "title": "DonFahd \u00b7 IoT Security Lab",
   "tags": [
     "iot",
     "security",
@@ -80,7 +80,7 @@
       },
       "options": {
         "mode": "markdown",
-        "content": "### Identity \u00e2\u20ac\u00a2 transport \u00e2\u20ac\u00a2 authorization \u00e2\u20ac\u00a2 telemetry\nCompare **secure** and **vulnerable** ingestion with the source filter. Counts are **stored, validated telemetry / events**, not broker packet totals. Connectivity is inferred from gateway receipt age; no data means **unknown**, not healthy. Security panels contain instrumented gateway/Node-RED events, not a complete broker IDS."
+        "content": "### Identity \u2022 transport \u2022 authorization \u2022 telemetry\nCompare **secure** and **vulnerable** ingestion with the source filter. Counts are **stored, validated telemetry / events**, not broker packet totals. Connectivity is inferred from gateway receipt age; no data means **unknown**, not healthy. Security panels contain instrumented gateway/Node-RED events, not a complete broker IDS."
       }
     },
     {
@@ -460,7 +460,7 @@
     },
     {
       "id": 9,
-      "title": "Receipt age \u00c2\u00b7 inferred connectivity",
+      "title": "Receipt age \u00b7 inferred connectivity",
       "type": "stat",
       "gridPos": {
         "x": 18,

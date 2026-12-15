@@ -39,7 +39,9 @@ x-gateway: &gateway
 
 services:
   mosquitto-vulnerable:
-    image: eclipse-mosquitto:2.1.2-alpine
+    build:
+      context: ./containers
+      target: broker
     profiles: [core, vulnerable]
     restart: unless-stopped
     ports: [127.0.0.1:1883:1883]
@@ -53,7 +55,9 @@ services:
       retries: 5
 
   mosquitto-secure:
-    image: eclipse-mosquitto:2.1.2-alpine
+    build:
+      context: ./containers
+      target: broker
     profiles: [core, secure]
     restart: unless-stopped
     entrypoint: [/bin/sh, /lab/entrypoint.sh]
@@ -151,7 +155,9 @@ services:
       start_period: 30s
 
   influxdb:
-    image: influxdb:2.9.1
+    build:
+      context: ./containers
+      target: influxdb
     profiles: [monitoring]
     ports: [127.0.0.1:8086:8086]
     environment:
@@ -171,7 +177,9 @@ services:
       start_period: 30s
 
   grafana:
-    image: grafana/grafana:13.2.2
+    build:
+      context: ./containers
+      target: grafana
     profiles: [monitoring]
     ports: ["127.0.0.1:${GRAFANA_PORT:-3001}:3000"]
     environment:

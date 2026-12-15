@@ -1,0 +1,23 @@
+[
+  {
+    "backend": "aws",
+    "result": "PASS",
+    "device_id": "device01",
+    "timestamp": "2026-12-15T12:17:22.352661Z",
+    "path": "Simulator -> MQTT -> gateway -> cloud readback"
+  },
+  {
+    "backend": "azure",
+    "result": "PASS",
+    "device_id": "device01",
+    "timestamp": "2026-12-15T12:17:56.203625Z",
+    "path": "Simulator -> MQTT -> gateway -> cloud readback"
+  },
+  {
+    "backend": "gcp",
+    "result": "PASS",
+    "device_id": "device01",
+    "timestamp": "2026-12-15T12:18:19.256680Z",
+    "path": "Simulator -> MQTT -> gateway -> cloud readback"
+  }
+]
