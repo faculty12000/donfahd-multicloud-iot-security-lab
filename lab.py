@@ -60,6 +60,7 @@ def start_stack(profile: str, *extra_profiles: str) -> None:
 def setup() -> None:
     if not VENV.exists():
         run(sys.executable, "-m", "venv", str(ROOT / ".venv"))
+    run(str(VENV), "-m", "pip", "install", "pip>=26.2,<27")
     run(str(VENV), "-m", "pip", "install", "-r", "requirements-dev.txt")
     if not (ROOT / ".env").exists():
         update_env({})
@@ -106,7 +107,7 @@ def main() -> None:
         run(str(VENV), "-m", "ruff", "check", ".")
         run(str(VENV), "-m", "pytest", "-m", "not integration and not cloud", "-q", *extra)
     elif args.task == "integration-test":
-        run(str(VENV), "-m", "pytest", "tests/test_pipeline_integration.py", "-q", *extra)
+        run(str(VENV), "-m", "pytest", "-m", "integration", "-q", *extra)
     elif args.task in {"security-test", "attack-demo"}:
         module = "security.run_tests" if args.task == "security-test" else "security.attack_demo"
         run(str(VENV), "-m", module, *extra)

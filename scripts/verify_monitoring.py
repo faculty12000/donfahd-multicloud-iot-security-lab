@@ -13,6 +13,8 @@ from lab import ROOT, env_values  # noqa: E402
 
 
 def main() -> None:
+    if not __debug__:
+        raise RuntimeError("Monitoring verification requires assertions enabled")
     env = env_values()
     credential = base64.b64encode(
         f"{env['GRAFANA_ADMIN_USER']}:{env['GRAFANA_ADMIN_PASSWORD']}".encode()).decode()

@@ -10,7 +10,7 @@ TELEMETRY_SCHEMA = {
     "required": ["device_id", "timestamp", "temperature_c", "humidity_pct", "water_temperature_c",
                  "moisture_pct", "water_level", "pump_state"],
     "properties": {
-        "device_id": {"type": "string", "pattern": "^device[0-9]{2}$"},
+        "device_id": {"type": "string", "pattern": "^device[0-9]{2}$", "maxLength": 8},
         "timestamp": {"type": "string", "format": "date-time"},
         "temperature_c": {"type": "number", "minimum": -50, "maximum": 150},
         "humidity_pct": {"type": "number", "minimum": 0, "maximum": 100},
@@ -32,10 +32,23 @@ def reject_constant(value: str) -> None:
     raise ValueError("Non-finite JSON number")
 
 
+def unique_fields(pairs):
+    result = {}
+    for name, value in pairs:
+        if name in result:
+            raise ValueError("Duplicate JSON field")
+        result[name] = value
+    return result
+
+
+def decode_message(payload: bytes):
+    return json.loads(payload.decode("utf-8"), parse_constant=reject_constant, object_pairs_hook=unique_fields)
+
+
 def validate_telemetry(payload: bytes, topic: str, source: str) -> dict:
     if len(payload) > 8192:
         raise ValueError("Payload exceeds 8192 bytes")
-    record = json.loads(payload, parse_constant=reject_constant)
+    record = decode_message(payload)
     VALIDATOR.validate(record)
     if topic != f"devices/{record['device_id']}/telemetry":
         raise ValueError("Payload identity does not match topic")
