@@ -8,7 +8,7 @@
 
 ![Running Grafana dashboard with synthetic readings and events from both local MQTT paths](docs/evidence/dashboard.png)
 
-The screenshot shows a local run with deliberate temperature spikes. Counts vary with the time window. Events are gateway observations. A threshold crossing alone cannot establish compromise.
+The screenshot comes from the earlier Grafana 13.2.2 local run with deliberate temperature spikes. Counts vary with the time window. Events are gateway observations. A threshold crossing alone cannot establish compromise.
 
 ## How it works
 
@@ -38,7 +38,7 @@ Each Python gateway checks message size, JSON, topic identity and schema. It add
 
 ## Run a local experiment
 
-Use Docker Compose with Linux containers and Python 3.13. Install dependencies and images with internet access. Use a clean checkout and a trusted local Docker host. The comparison broker on port 1883 intentionally accepts anonymous clients. Keep all published ports on loopback.
+Use Docker Compose with Linux containers, BuildKit and Python 3.13. Install dependencies and images with internet access. Use a clean checkout and a trusted local Docker host. The comparison broker on port 1883 intentionally accepts anonymous clients. Keep all published ports on loopback.
 
 ```powershell
 python lab.py setup
@@ -53,9 +53,15 @@ Setup creates a virtual environment, replaces `GENERATE` placeholders in the ign
 
 Open [Grafana](http://127.0.0.1:3001/d/donfahd-iot-security) with the locally generated admin credentials in `.env`. Compare the two ingestion sources. The secure path should show synthetic spikes and threshold events. See [configuration details](docs/technical-reference.md) and [troubleshooting](docs/troubleshooting.md). Finish with `python lab.py stop` to preserve local volumes. On Unix, substitute `.venv/bin/python` for the Windows interpreter path.
 
+## Updating an existing lab
+
+The [service images](containers/Dockerfile) and [gateway](gateway/Dockerfile) use pinned upstream digests. BuildKit applies distribution updates during the build. Save a restorable backup before using a newer database with existing volumes. The review used fresh volumes. Keep the earlier working images and backup until you confirm your own data migrated.
+
+From the repository root after setup, run `docker compose --profile core --profile monitoring build --pull --no-cache`, then repeat the monitoring and test commands above. Review the [advisory register](docs/CONTAINER_ADVISORIES.md) before sharing images. Three critical IDs remain in InfluxDB. Use an isolated machine for the lab.
+
 ## What was verified
 
-On 15 December 2026, 69 unit tests and 5 local integration tests passed. Grafana and its data source were healthy. All 14 configured queries returned rows. The gateway resumed ingestion after restart. Readback succeeded with three [local emulators](docs/multicloud.md), one at a time. [Results and remaining image advisories](TEST_RESULTS.md) distinguish this run from [earlier work](docs/verification.md).
+On 15 December 2026, 69 unit tests, 5 MQTT integration tests and 3 local emulator tests passed. Grafana and its data source were healthy. All 14 configured queries returned rows. The gateway resumed ingestion after restart. Each [local emulator](docs/multicloud.md) passed its adapter test. The earlier run also checked gateway readback one backend at a time. [Results and remaining image advisories](TEST_RESULTS.md) distinguish this run from [earlier work](docs/verification.md).
 
 Real cloud IAM, physical devices and production availability remain unverified in this review. An authenticated sensor can still lie. Receipt age is an estimate of connectivity. Priorities include updating affected images, testing recovery with a durable outbox and validating physical devices separately.
 

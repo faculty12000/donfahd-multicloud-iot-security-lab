@@ -1,0 +1,76 @@
+{
+  "grafana_health": "PASS",
+  "datasource_health": "PASS",
+  "queries": [
+    {
+      "panel": "Temperature",
+      "rows": 2,
+      "result": "PASS"
+    },
+    {
+      "panel": "Humidity",
+      "rows": 2,
+      "result": "PASS"
+    },
+    {
+      "panel": "Moisture",
+      "rows": 2,
+      "result": "PASS"
+    },
+    {
+      "panel": "Water temperature",
+      "rows": 2,
+      "result": "PASS"
+    },
+    {
+      "panel": "Accepted MQTT telemetry",
+      "rows": 1,
+      "result": "PASS"
+    },
+    {
+      "panel": "Security events",
+      "rows": 1,
+      "result": "PASS"
+    },
+    {
+      "panel": "Detected anomalies",
+      "rows": 1,
+      "result": "PASS"
+    },
+    {
+      "panel": "Receipt age \u00b7 inferred connectivity",
+      "rows": 2,
+      "result": "PASS"
+    },
+    {
+      "panel": "Temperature over time",
+      "rows": 8,
+      "result": "PASS"
+    },
+    {
+      "panel": "Humidity and moisture over time",
+      "rows": 8,
+      "result": "PASS"
+    },
+    {
+      "panel": "Water level",
+      "rows": 2,
+      "result": "PASS"
+    },
+    {
+      "panel": "Virtual pump state",
+      "rows": 2,
+      "result": "PASS"
+    },
+    {
+      "panel": "Accepted telemetry per window",
+      "rows": 722,
+      "result": "PASS"
+    },
+    {
+      "panel": "Recent normalized security events",
+      "rows": 12,
+      "result": "PASS"
+    }
+  ]
+}
