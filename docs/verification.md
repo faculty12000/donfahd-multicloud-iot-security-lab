@@ -121,7 +121,7 @@ From the repository root, setup is already complete on the implementation host. 
 fresh clone needs `python lab.py setup` first. GNU Make equivalents are also available.
 
 ```powershell
-cd 'H:\my code\donfahd-multicloud-iot-security-lab'
+cd donfahd-multicloud-iot-security-lab
 python lab.py core
 python lab.py monitoring
 python lab.py simulator --device device01
